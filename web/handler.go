@@ -92,15 +92,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 <div class="main">
   <div class="chat-header">
     <select id="agentSelect"></select>
-    <select id="modelSelect">
-      <option>gpt-4o</option>
-      <option>gpt-4o-mini</option>
-      <option>claude-sonnet-4</option>
-      <option>claude-opus-4</option>
-      <option>gemini-2.0-flash</option>
-    </select>
+    <select id="modelSelect"></select>
     <button onclick="newSession()">+ New</button>
-    <button onclick="clearChat()">Clear</button>
+    <button onclick="newSession()">Clear</button>
+    <button onclick="deleteSession()" style="margin-left:auto;background:#f38ba8;color:#1e1e2e">Delete</button>
   </div>
   <div class="messages" id="messages"></div>
   <div class="input-area">
@@ -109,6 +104,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
   </div>
   <div class="status-bar">
     <span id="statusAgent">build</span>
+    <span id="statusModel">gemma4</span>
     <span id="statusTokens">tokens: --</span>
     <span id="statusCost">cost: $0.00</span>
   </div>
@@ -122,27 +118,48 @@ let assistantEl = null;
 async function init() {
   const res = await fetch("/api/agents");
   agents = await res.json();
-  const sel = document.getElementById("agentSelect");
-  sel.innerHTML = agents.map(a => '<option value="'+a.id+'">'+a.name+'</option>').join("");
-  document.getElementById("statusAgent").textContent = agents[0]?.name || "build";
-  sel.onchange = () => { document.getElementById("statusAgent").textContent = sel.value; };
+  const agentSel = document.getElementById("agentSelect");
+  const modelSel = document.getElementById("modelSelect");
+  const models = new Set();
+  agentSel.innerHTML = agents.map(a => {
+    models.add(a.model);
+    return '<option value="'+a.id+'">'+a.name+'</option>';
+  }).join("");
+  modelSel.innerHTML = Array.from(models).map(m => '<option>'+m+'</option>').join("");
+  agentSel.onchange = () => { updateStatusBar(); };
+  modelSel.onchange = () => { updateStatusBar(); };
   loadSessions();
   newSession();
+  updateTokens();
+  setInterval(updateTokens, 5000);
+}
+function updateStatusBar() {
+  const id = document.getElementById("agentSelect").value;
+  const a = agents.find(function(x){return x.id===id;});
+  document.getElementById("statusAgent").textContent = a ? a.name : id;
+  document.getElementById("statusModel").textContent = document.getElementById("modelSelect").value;
 }
 async function loadSessions() {
   const res = await fetch("/api/sessions");
   const sessions = await res.json();
   const list = document.getElementById("sessionList");
-  list.innerHTML = sessions.map(s => '<div class="session-item'+(s.id==currentSessionId?' active':'')+'" onclick="switchSession(\''+s.id+'\')"><strong>'+escapeHtml(s.agent_id)+'</strong><div class="date">'+new Date(s.created_at).toLocaleString()+'</div></div>').join("");
+  list.innerHTML = sessions.map(function(s) {
+    var active = s.id==currentSessionId ? ' active' : '';
+    return '<div class="session-item'+active+'" onclick="switchSession(\''+s.id+'\')"><strong>'+escapeHtml(s.agent_id||'?')+'</strong><div class="date">'+new Date(s.created_at).toLocaleString()+'</div></div>';
+  }).join("");
   updateTokens();
 }
 async function newSession() {
+  if (streaming) return;
+  currentSessionId = "";
+  document.getElementById("messages").innerHTML = "";
+  assistantEl = null;
+  updateStatusBar();
   const sel = document.getElementById("agentSelect");
   const res = await fetch("/api/sessions", { method:"POST", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({agent_id:sel.value, project:"."}) });
+    body:JSON.stringify({agent_id:sel.value, model:document.getElementById("modelSelect").value, project:"."}) });
   const sess = await res.json();
   currentSessionId = sess.id;
-  document.getElementById("messages").innerHTML = "";
   loadSessions();
 }
 async function switchSession(id) {
@@ -156,6 +173,12 @@ async function switchSession(id) {
     addMessage(m.role, m.content);
   }
   loadSessions();
+}
+async function deleteSession() {
+  if (!currentSessionId || streaming) return;
+  if (!confirm("Delete this session?")) return;
+  await fetch("/api/sessions/"+currentSessionId, { method:"DELETE" });
+  newSession();
 }
 async function send() {
   if (streaming) return;
@@ -201,10 +224,10 @@ function handleSSE(data) {
       assistantEl.scrollIntoView({behavior: "smooth"});
       break;
     case "tool":
-      addMessage("tool", "⚡ Running: " + JSON.stringify(data.name));
+      addMessage("tool", "Tool: " + escapeHtml(data.name||data.content||""));
       break;
     case "tool_result":
-      addMessage("system", "Tool: " + escapeHtml(data.content));
+      addMessage("system", "Tool result: " + escapeHtml(data.content||""));
       break;
     case "error":
       addMessage("error", data.content);
@@ -238,22 +261,14 @@ function highlightBlocks() {
     try { hljs.highlightElement(b); } catch(e) {}
   });
 }
-function clearChat() {
-  document.getElementById("messages").innerHTML = "";
-  assistantEl = null;
-}
 async function updateTokens() {
   try {
     const url = currentSessionId ? "/api/tokens?session_id="+currentSessionId : "/api/tokens";
     const res = await fetch(url);
     if (res.ok) {
       const data = await res.json();
-      if (data.total_cost !== undefined) {
-        document.getElementById("statusCost").textContent = "$"+data.total_cost.toFixed(4);
-      }
-      if (data.input_tokens !== undefined) {
-        document.getElementById("statusTokens").textContent = "in:"+data.input_tokens+" out:"+data.output_tokens+" tok";
-      }
+      document.getElementById("statusCost").textContent = "$"+(data.total_cost||0).toFixed(4);
+      document.getElementById("statusTokens").textContent = "in:"+(data.input_tokens||0)+" out:"+(data.output_tokens||0)+" tok";
     }
   } catch(e) {}
 }
@@ -267,6 +282,7 @@ init();
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	fmt.Fprint(w, idxTmpl)
 }
 

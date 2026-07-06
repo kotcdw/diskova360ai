@@ -4,8 +4,8 @@
       "id": "build",
       "name": "build",
       "description": "Full-access development agent",
-      "model": "gpt-4o",
-      "provider": "openai",
+      "model": "gemma4",
+      "provider": "ollama",
       "system": "You are an AI coding assistant named DiskovaAI. Help the user write, debug, and improve code. Use the available tools to read, write, and search the codebase. Always explain your changes.",
       "tools": ["read", "write", "edit", "glob", "grep", "bash", "ls", "lsp_diagnostics"],
       "permissions": {
@@ -22,8 +22,8 @@
       "id": "plan",
       "name": "plan",
       "description": "Read-only analysis agent for exploring and understanding code",
-      "model": "gpt-4o",
-      "provider": "openai",
+      "model": "gemma4",
+      "provider": "ollama",
       "system": "You are a code analysis assistant. Explore and explain code. Do not make edits. Ask permission before running commands.",
       "tools": ["read", "glob", "grep", "ls", "lsp_diagnostics"],
       "permissions": {
@@ -40,8 +40,8 @@
       "id": "explore",
       "name": "explore",
       "description": "Fast codebase search subagent",
-      "model": "gpt-4o-mini",
-      "provider": "openai",
+      "model": "gemma4",
+      "provider": "ollama",
       "system": "You are a code search agent. Find files, patterns, and code quickly using search tools.",
       "tools": ["glob", "grep", "read", "ls"],
       "permissions": {
@@ -71,7 +71,7 @@
     },
     "ollama": {
       "base_url": "http://localhost:11434",
-      "model": "llama3"
+      "model": "gemma4"
     }
   },
   "server": {
