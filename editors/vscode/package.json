@@ -1,0 +1,110 @@
+{
+  "name": "diskovaai-vscode",
+  "displayName": "DiskovaAI",
+  "description": "AI coding agent for VS Code",
+  "version": "0.1.0",
+  "publisher": "diskovaai",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["AI", "Programming Languages", "Other"],
+  "activationEvents": ["onCommand:diskovaai.start", "onCommand:diskovaai.chat"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "diskovaai.start",
+        "title": "DiskovaAI: Start Session"
+      },
+      {
+        "command": "diskovaai.chat",
+        "title": "DiskovaAI: Open Chat"
+      },
+      {
+        "command": "diskovaai.newSession",
+        "title": "DiskovaAI: New Session"
+      },
+      {
+        "command": "diskovaai.undo",
+        "title": "DiskovaAI: Undo Last Change"
+      },
+      {
+        "command": "diskovaai.redo",
+        "title": "DiskovaAI: Redo"
+      },
+      {
+        "command": "diskovaai.tokens",
+        "title": "DiskovaAI: Show Token Usage"
+      },
+      {
+        "command": "diskovaai.sessions",
+        "title": "DiskovaAI: List Sessions"
+      },
+      {
+        "command": "diskovaai.switchAgent",
+        "title": "DiskovaAI: Switch Agent"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "diskovaai.chat",
+        "key": "ctrl+shift+i"
+      },
+      {
+        "command": "diskovaai.tokens",
+        "key": "ctrl+shift+t"
+      }
+    ],
+    "configuration": {
+      "title": "DiskovaAI",
+      "properties": {
+        "diskovaai.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:4096",
+          "description": "DiskovaAI server URL"
+        },
+        "diskovaai.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for authenticated server access"
+        },
+        "diskovaai.defaultAgent": {
+          "type": "string",
+          "default": "build",
+          "enum": ["build", "plan", "explore"],
+          "description": "Default agent"
+        },
+        "diskovaai.model": {
+          "type": "string",
+          "default": "",
+          "description": "Default model override (e.g. gpt-4o, claude-3-opus)"
+        },
+        "diskovaai.showTokenUsage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show token usage and cost in status bar"
+        }
+      }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "diskovaai.chat",
+          "group": "diskovaai"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "verify": "node -e \"var fs=require('fs'); var c=fs.readFileSync('./out/extension.js','utf8'); if(c.includes('activate')&&c.includes('deactivate')){console.log('Extension OK ('+c.length+'B)')}else{process.exit(1)}\"",
+    "prepublishOnly": "npm run compile && npm run verify"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.0"
+  }
+}

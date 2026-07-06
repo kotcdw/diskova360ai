@@ -1,0 +1,264 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+env:
+  GO_VERSION: '1.26'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - run: go vet ./...
+      - run: go fmt ./...
+      - run: go mod tidy
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package:
+          - ./internal/server/...
+          - ./internal/session/...
+          - ./internal/agent/...
+          - ./internal/git/...
+          - ./internal/skills/...
+          - ./internal/diff/...
+          - ./internal/token/...
+          - ./internal/auth/...
+          - ./internal/plugin/...
+          - ./internal/tools/...
+          - ./internal/ws/...
+          - ./internal/config/...
+          - ./pkg/...
+          - ./editors/...
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-${{ matrix.package }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - name: Test with race detection
+        run: go test -race -v -count=1 -coverprofile=coverage-${{ strategy.job-index }}.out ${{ matrix.package }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ strategy.job-index }}
+          path: coverage-*.out
+
+  vscode-extension:
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        working-directory: editors/vscode
+        run: npm ci
+      - name: Compile TypeScript
+        working-directory: editors/vscode
+        run: npm run compile
+      - name: Verify extension
+        working-directory: editors/vscode
+        run: npm run verify
+
+  test-llm-providers:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        provider:
+          - openai
+          - anthropic
+          - google
+          - ollama
+          - groq
+          - azure
+          - bedrock
+          - lmstudio
+          - dynamic
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-llm-${{ matrix.provider }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - name: Test ${{ matrix.provider }} provider
+        run: go test -race -v -count=1 -coverprofile=coverage-llm-${{ matrix.provider }}.out ./internal/llm/${{ matrix.provider }}/...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-llm-${{ matrix.provider }}
+          path: coverage-llm-*.out
+
+  coverage:
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [test, test-llm-providers]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - name: Generate combined coverage report
+        run: |
+          echo "mode: set" > combined.out
+          for f in coverage-*.out; do
+            tail -n +2 "$f" >> combined.out
+          done
+          go tool cover -func=combined.out | tail -1
+          go tool cover -html=combined.out -o coverage.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.html
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint, test, test-llm-providers]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-build
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - name: Build all platforms
+        run: |
+          GOOS=linux GOARCH=amd64 go build -o bin/diskovaai-linux-amd64 ./cmd/diskovaai/
+          GOOS=linux GOARCH=amd64 go build -o bin/diskovaai-server-linux-amd64 ./cmd/diskovaai-server/
+          GOOS=darwin GOARCH=amd64 go build -o bin/diskovaai-darwin-amd64 ./cmd/diskovaai/
+          GOOS=darwin GOARCH=arm64 go build -o bin/diskovaai-darwin-arm64 ./cmd/diskovaai/
+          GOOS=windows GOARCH=amd64 go build -o bin/diskovaai-windows-amd64.exe ./cmd/diskovaai/
+          GOOS=windows GOARCH=amd64 go build -o bin/diskovaai-server-windows-amd64.exe ./cmd/diskovaai-server/
+      - name: Smoke test
+        run: |
+          ./bin/diskovaai-linux-amd64 --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: bin/
+
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-bench
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - name: Run benchmarks
+        run: go test -bench=. -benchmem -count=3 ./internal/diff/... ./internal/token/... | tee bench-output.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: bench-output.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: bin/
+      - name: Package
+        run: |
+          cd bin
+          for f in diskovaai-*; do
+            if [[ "$f" == *.exe ]]; then
+              zip "${f%.exe}.zip" "$f"
+            else
+              tar czf "${f}.tar.gz" "$f"
+            fi
+          done
+      - name: Compute checksums
+        id: checksums
+        run: |
+          cd bin
+          echo "sha256_amd64=$(sha256sum diskovaai_linux_amd64 | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "sha256_arm64=$(sha256sum diskovaai_linux_arm64 | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "sha256_darwin_amd64=$(sha256sum diskovaai_darwin_amd64 | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "sha256_darwin_arm64=$(sha256sum diskovaai_darwin_arm64 | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "sha256_windows_amd64=$(sha256sum diskovaai_windows_amd64.exe | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "sha256_windows_arm64=$(sha256sum diskovaai_windows_arm64.exe | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+      - name: Update packaging manifests
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Homebrew formula
+          sed -i "s/version \".*\"/version \"$VERSION\"/" packaging/homebrew/diskovaai.rb
+          sed -i "s/sha256 \"PLACEHOLDER\"/sha256 \"${{ steps.checksums.outputs.sha256_darwin_amd64 }}\"/" packaging/homebrew/diskovaai.rb
+          # Scoop manifest
+          sed -i "s/\"version\": \".*\"/\"version\": \"$VERSION\"/" packaging/scoop/diskovaai.json
+          # Chocolatey
+          sed -i "s/<version>.*<\/version>/<version>$VERSION<\/version>/" packaging/chocolatey/diskovaai.nuspec
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: >-
+            bin/*.zip,
+            bin/*.tar.gz,
+            packaging/scoop/diskovaai.json,
+            packaging/chocolatey/diskovaai.nuspec,
+            packaging/homebrew/diskovaai.rb
+          generate_release_notes: true
+
+  docker:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push Docker image
+        run: |
+          docker build -t diskovaai/diskovaai:${{ github.ref_name }} .
+          docker tag diskovaai/diskovaai:${{ github.ref_name }} diskovaai/diskovaai:latest

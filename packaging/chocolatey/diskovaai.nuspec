@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>diskovaai</id>
+    <version>0.1.0</version>
+    <title>DiskovaAI</title>
+    <authors>diskovaai</authors>
+    <projectUrl>https://github.com/diskovaai/diskovaai</projectUrl>
+    <licenseUrl>https://github.com/diskovaai/diskovaai/blob/main/LICENSE</licenseUrl>
+    <iconUrl>https://raw.githubusercontent.com/diskovaai/diskovaai/main/icon.png</iconUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>An open source AI coding agent for terminal, server, and IDE</description>
+    <summary>AI coding agent with CLI, TUI, web UI, and VS Code extension</summary>
+    <releaseNotes>https://github.com/diskovaai/diskovaai/releases</releaseNotes>
+    <tags>ai coding agent cli tui</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

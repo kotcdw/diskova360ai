@@ -1,0 +1,32 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+diskovaai
+diskovaai-server
+bin/
+
+# Test binary
+*.test
+
+# Coverage
+cover/
+cover_mcp/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+
+# Go workspace
+*.work
